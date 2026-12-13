@@ -875,20 +875,6 @@ curl http://localhost:8000/health
 # Refrescar caché de recomendaciones y conteos tras reentrenar (requiere token admin)
 curl -X POST http://localhost:8000/recommendations/retrain -H "Authorization: Bearer <TOKEN>"
 
-# Prueba de Alta Disponibilidad (HA) en vivo durante la defensa
 docker stop mainserve     # El backend conmuta a replicserve (:9992) en <= 4s sin caer
 docker start mainserve    # Switchback automático a mainserve (:9991) + sync bidireccional
 ```
-
----
-
-## 16. Guía de Defensa del Proyecto (Preguntas Clave)
-
-| Posible Pregunta del Tribunal | Respuesta Técnica Basada en la Implementación |
-| :--- | :--- |
-| **¿Cómo garantizan que el modelo de IA no recomiende un suplemento peligroso a un cliente hipertenso, diabético o con afección renal?** | Mediante una arquitectura híbrida en 4 niveles (`API/controllers/modeloML/rules.py`). Los **Niveles 1 y 2 son reglas determinísticas obligatorias** que filtran categorías incompatibles *antes* de aceptar la predicción del árbol CART. Además, el generador de dataset valida las mismas invariantes y si ninguna categoría es segura el sistema responde `sin_recomendacion` con advertencia clínica. |
-| **¿Por qué eligieron un Árbol de Decisión CART y no una red neuronal?** | Porque en el dominio nutricional/comercial la **explicabilidad** es crítica (se puede inspeccionar la ruta de decisión, la importancia de features y la confianza de hoja), el entrenamiento es rápido y reproducible en CPU (`GridSearchCV` + `StratifiedKFold`), y permite recarga en caliente (`modelo_cart.pkl`) sin infraestructura GPU. Además, la brecha entre CV (`79.38%`) y Test (`79.47%`) demuestra buena generalización sin overfitting. |
-| **¿Qué ocurre si el servidor principal de base de datos falla durante una venta?** | `ResilientDatabasePool` (`API/config/db.py`) detecta el fallo en `acquire()` o en su monitor de 4 segundos, conmuta automáticamente a `replicserve` (`:9992`), sincroniza las secuencias `SERIAL/IDENTITY` y continúa operando sin downtime. Al volver `mainserve`, la replicación lógica bidireccional de PostgreSQL 16 (`origin = none`) sincroniza los registros creados durante la caída y el backend hace switchback automático. |
-| **¿Cómo evitan vender productos vencidos o sobrevender stock en compras/reservas simultáneas?** | Toda consulta de disponibilidad usa el predicado centralizado `LOTE_VENDIBLE_SQL` (`cantidad_actual > 0 AND fecha_vencimiento >= CURRENT_DATE`) en orden **FEFO**. En concurrencia, las ventas usan bloqueo pesimista `FOR UPDATE OF l` / `FOR UPDATE OF c`, y las reservas usan `pg_advisory_xact_lock(product_id)` dentro de transacciones atómicas. |
-| **¿Cómo protegen la aplicación contra accesos no autorizados y ataques de fuerza bruta?** | Se combinan 5 capas: hashing `bcrypt`, bloqueo automático en Redis tras 5 fallos (15 min), segundo factor MFA de 5 caracteres vía Brevo (10 min, uso único, `compare_digest`), JWT firmado `HS256` con validación RBAC en cada endpoint, y eliminación total de las rutas de introspección ML (`/dev/inittest`) en producción (`APP_ENV=production` y `import.meta.env.DEV`). |
-| **¿Cómo mantienen el rendimiento con múltiples consultas analíticas y recomendaciones ML?** | El Dashboard paraleliza sus 9 consultas SQL (y 8 de gráficos) con `asyncio.gather` y usa `json_agg` para evitar N+1. Las recomendaciones CART se cachean en Redis 15 min y se invalidan selectivamente con `SCAN` al cambiar perfil o stock. Las imágenes se comprimen a **WebP (calidad 82)** y se sirven por streaming de 32 KB desde MinIO. |

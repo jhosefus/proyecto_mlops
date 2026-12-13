@@ -151,7 +151,14 @@ export function FidelidadPage() {
               subtitle="Elegidos para ti según tus recomendaciones, agrupados por categoría. Toca un producto para ver sus detalles y reservarlo."
             />
             <ResumenRecomendacion rec={rec} />
-            <ProductosInteres rec={rec} descuento={loyalty?.descuento_disponible ?? 0} />
+            <ProductosInteres
+              rec={rec}
+              descuento={loyalty?.descuento_disponible ?? 0}
+              onDismiss={(productId) => setRec((current) => current ? {
+                ...current,
+                productos: current.productos.filter((item) => item.id_producto !== productId),
+              } : current)}
+            />
           </section>
         )}
 
@@ -252,7 +259,11 @@ function PuntosCard({ loyalty }: { loyalty: LoyaltySummary }) {
 }
 
 /** Rejilla de productos sugeridos. Cada tarjeta abre el detalle del producto. */
-function ProductosInteres({ rec, descuento }: { rec: CartRecommendation; descuento: number }) {
+function ProductosInteres({ rec, descuento, onDismiss }: {
+  rec: CartRecommendation
+  descuento: number
+  onDismiss: (productId: number) => void
+}) {
   const cart = useCart()
   const [detail, setDetail] = useState<RecommendedProduct | null>(null)
 
@@ -377,10 +388,7 @@ function ProductosInteres({ rec, descuento }: { rec: CartRecommendation; descuen
           disabled={cart.remaining <= 0}
           onClose={() => setDetail(null)}
           onReserve={reserve}
-          onDismiss={(productId) => setRec((current) => current ? {
-            ...current,
-            productos: current.productos.filter((item) => item.id_producto !== productId),
-          } : current)}
+          onDismiss={onDismiss}
         />
       )}
     </>

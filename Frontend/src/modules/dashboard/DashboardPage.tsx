@@ -10,7 +10,6 @@ import bolfLogo from '../../assets/bolf.png'
 
 /** El panel se refresca solo cada 15 s (y al volver a la pestaña). */
 const REFRESH_MS = 15000
-const ACCENT = '#ff6255'
 
 interface Sugerencia {
   tipo: string

@@ -345,6 +345,10 @@ function CatalogoTab() {
         <RecomendacionesStrip
           rec={rec}
           onAdd={addToCart}
+          onDismiss={(productId) => setRec((current) => current ? {
+            ...current,
+            productos: current.productos.filter((item) => item.id_producto !== productId),
+          } : current)}
           disabled={!!activeReserva}
           discount={loyalty?.descuento_disponible ?? 0}
         />
@@ -415,11 +419,13 @@ function CatalogoTab() {
 function RecomendacionesStrip({
   rec,
   onAdd,
+  onDismiss,
   disabled,
   discount = 0,
 }: {
   rec: CartRecommendation
   onAdd: (p: { id_producto: number; nombre: string; precio: number; url_imagen?: string | null }) => void
+  onDismiss: (productId: number) => void
   disabled?: boolean
   discount?: number
 }) {
@@ -518,10 +524,7 @@ function RecomendacionesStrip({
           discount={discount}
           disabled={disabled}
           onClose={() => setDetail(null)}
-          onDismiss={(productId) => setRec((current) => current ? {
-            ...current,
-            productos: current.productos.filter((item) => item.id_producto !== productId),
-          } : current)}
+          onDismiss={onDismiss}
           onReserve={(product) => onAdd({
             id_producto: product.id_producto,
             nombre: product.nombre,
