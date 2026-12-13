@@ -3,6 +3,7 @@ import { authApi } from '../../api/api'
 import { getFriendlyErrorMessage } from '../../api/errorHandler'
 import { Brand } from '../layout/AppLayout'
 import { navigate } from '../navigation'
+import { useAuth } from './AuthContext'
 
 function EyeIcon() {
   return (
@@ -25,6 +26,7 @@ function EyeOffIcon() {
 }
 
 export function LoginPage() {
+  const { login } = useAuth()
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [showPassword, setShowPassword] = useState(false)
@@ -88,13 +90,14 @@ export function LoginPage() {
           password,
           id_rol: 1,
         })
+        const result = await authApi.login(cleanEmail, password)
         setBootstrap(false)
-        setPassword('')
-        setSuccess('¡Cuenta de administrador creada con éxito! Ahora puedes iniciar sesión.')
+        login(result.data.user, result.data.access_token)
+        navigate('/dashboard')
       } else {
-        await authApi.login(cleanEmail, password)
-        sessionStorage.setItem('mfa_email', cleanEmail)
-        navigate('/verificacion')
+        const result = await authApi.login(cleanEmail, password)
+        login(result.data.user, result.data.access_token)
+        navigate('/dashboard')
       }
     } catch (reason: unknown) {
       setError(

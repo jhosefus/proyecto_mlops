@@ -22,7 +22,6 @@ const FIELD_LABELS: Record<string, string> = {
   nombre: 'nombre',
   apellido: 'apellido',
   id_rol: 'rol',
-  code: 'código de verificación',
   telefono: 'teléfono',
   cargo: 'cargo',
   salario: 'salario',
@@ -60,9 +59,6 @@ export function getFriendlyErrorMessage(error: unknown, fallback = 'No fue posib
       if (rawField === 'password') {
         return 'La contraseña debe tener al menos 8 caracteres.'
       }
-      if (rawField === 'code') {
-        return 'El código de verificación debe contener 5 caracteres.'
-      }
       if (first.msg) {
         return `Datos incompletos o inválidos en ${fieldLabel}.`
       }
@@ -74,11 +70,8 @@ export function getFriendlyErrorMessage(error: unknown, fallback = 'No fue posib
   const detailStr = typeof detail === 'string' ? detail.trim() : ''
   const lower = detailStr.toLowerCase()
 
-  // 4. Errores de autenticación / Login / MFA (HTTP 401)
+  // 4. Errores de autenticación / Login (HTTP 401)
   if (status === 401) {
-    if (lower.includes('código') || lower.includes('codigo') || lower.includes('mfa')) {
-      return 'El código de verificación es incorrecto o ha expirado. Verifica el código e intenta nuevamente.'
-    }
     if (lower.includes('token') || lower.includes('sesión') || lower.includes('sesion')) {
       return 'Tu sesión ha expirado o es inválida. Por favor inicia sesión nuevamente.'
     }

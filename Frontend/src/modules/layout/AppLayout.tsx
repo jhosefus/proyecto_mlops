@@ -77,14 +77,12 @@ export function AppLayout({ children }: { children: ReactNode }) {
     ['bookmark', 'Mis Reservas', '/reservas'],
   ] as const
 
-  // El panel del modelo ML (/dev/inittest) NO aparece aquí a propósito: es una herramienta
-  // de desarrollo y sólo se alcanza escribiendo la URL. Así no se le ofrece al administrador
-  // como si fuera una función del producto.
   const staffNavigation = [
     ['dashboard', 'Panel principal', '/dashboard'],
     ['inventory_2', 'Productos', '/productos'],
     ['people', 'Clientes', '/clientes'],
     ...(user?.id_rol === 1 ? [['badge', 'Empleados', '/empleados'] as const] : []),
+    ...(user?.id_rol === 1 ? [['psychology', 'Modelo ML', '/modelo-ml'] as const] : []),
   ] as const
 
   const navigation = isClient ? clientNavigation : staffNavigation
@@ -112,7 +110,7 @@ export function AppLayout({ children }: { children: ReactNode }) {
       ? 'Clientes'
       : currentPath === '/empleados'
         ? 'Empleados'
-        : currentPath === '/dev/inittest'
+        : currentPath === '/modelo-ml' || currentPath === '/dev/inittest'
           ? 'Modelo CART'
           : currentPath === '/productos' || currentPath === '/inventario'
             ? 'Productos'

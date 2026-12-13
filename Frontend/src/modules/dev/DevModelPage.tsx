@@ -327,7 +327,7 @@ export function DevModelPage() {
         <Icon name="biotech" size={22} />
         <div>
           <div style={{ fontSize: 15, fontWeight: 700 }}>Panel del modelo de recomendaciones</div>
-          <div style={{ fontSize: 11, color: MUTED }}>/dev/inittest</div>
+          <div style={{ fontSize: 11, color: MUTED }}>/modelo-ml</div>
         </div>
         <div style={{ marginLeft: 'auto', display: 'flex', gap: 8 }}>
           <button

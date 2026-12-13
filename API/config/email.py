@@ -4,34 +4,6 @@ from fastapi import HTTPException
 from .settings import settings
 
 
-async def send_mfa_email(destination: str, code: str) -> None:
-    if not settings.brevo_api_key or not settings.email_from:
-        raise HTTPException(503, "Brevo no está configurado")
-
-    payload = {
-        "sender": {"email": settings.email_from},
-        "to": [{"email": destination}],
-        "subject": "Código de acceso BolFitness",
-        "htmlContent": (
-            f"<p>Tu código de acceso es <strong>{code}</strong>.</p>"
-            f"<p>Expira en 10 minutos.</p>"
-        ),
-    }
-
-    async with httpx.AsyncClient(timeout=10) as client:
-        response = await client.post(
-            "https://api.brevo.com/v3/smtp/email",
-            headers={
-                "api-key": settings.brevo_api_key,
-                "content-type": "application/json",
-            },
-            json=payload,
-        )
-
-    if response.status_code >= 300:
-        raise HTTPException(502, "no fue posible enviar el código MFA")
-
-
 async def send_temporary_password_email(destination: str, temp_password: str, recipient_name: str = "") -> None:
     if not settings.brevo_api_key or not settings.email_from:
         # Brevo no configurado en entorno local/test

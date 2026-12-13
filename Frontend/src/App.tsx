@@ -2,7 +2,6 @@ import { useEffect, useState } from "react";
 import { AuthProvider, useAuth } from "./modules/auth/AuthContext";
 import { CartProvider } from "./modules/cart/CartContext";
 import { LoginPage } from "./modules/auth/LoginPage";
-import { MfaPage } from "./modules/auth/MfaPage";
 import { DashboardPage } from "./modules/dashboard/DashboardPage";
 import { UsersPage } from "./modules/users/UsersPage";
 import { ClientsPage } from "./modules/clients/ClientsPage";
@@ -42,21 +41,24 @@ export default function App() {
 function RouteView({ path }: { path: string }) {
   const { user } = useAuth();
 
-  // No autenticado
-  if (!user && path !== "/login" && path !== "/verificacion") {
-    navigate("/login");
-    return null;
+  // Sin sesión: las rutas públicas muestran login y las privadas redirigen al login.
+  if (!user) {
+    if (path === "/login" || path === "/") {
+      if (path !== "/login") {
+        navigate("/login");
+        return null;
+      }
+    } else {
+      navigate("/login");
+      return null;
+    }
   }
 
   // Rutas de autenticacion
   if (path === "/login") return <LoginPage />;
-  if (path === "/verificacion") return <MfaPage />;
 
-  // Ruta de desarrollo, integrada al layout de negocio para mantener navegación y estilos.
-  // import.meta.env.DEV es false en `npm run build`: Vite elimina el bloque del bundle,
-  // así que /dev/inittest no existe en producción. El backend también responde 404
-  // salvo que APP_ENV=development.
-  if (import.meta.env.DEV && path === "/dev/inittest" && user?.id_rol === 1) {
+  // Panel de administración del modelo CART.
+  if ((path === "/modelo-ml" || path === "/dev/inittest") && user?.id_rol === 1) {
     return <DevModelPage />;
   }
 

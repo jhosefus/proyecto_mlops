@@ -1,10 +1,7 @@
-import secrets
-import string
-
 from fastapi import HTTPException
 
 from ..config.db import run_in_transaction
-from ..config.email import send_mfa_email, send_temporary_password_email
+from ..config.email import send_temporary_password_email
 from ..config.security import (
     create_access_token,
     generate_secure_password,
@@ -12,7 +9,6 @@ from ..config.security import (
     validate_password_strength,
     verify_password,
 )
-from ..config.settings import settings
 
 ROLE_NAMES = {
     1: "administrador",
@@ -251,6 +247,66 @@ async def register_user_in_connection(conn, payload: dict, temp_password: str | 
     }
 
 
+async def _issue_login(app, email: str, user_id: int) -> dict:
+    async with app.state.db.acquire() as conn:
+        user = await conn.fetchrow(
+            """
+            SELECT u.id_usuario, u.email, u.id_rol, r.nombre AS rol
+            FROM usuarios u
+            JOIN roles r ON r.id_rol = u.id_rol
+            WHERE u.id_usuario = $1
+            """,
+            user_id,
+        )
+        await conn.execute(
+            """
+            UPDATE usuarios
+            SET ultimo_login = CURRENT_TIMESTAMP
+            WHERE id_usuario = $1
+            """,
+            user_id,
+        )
+
+    if not user:
+        raise HTTPException(401, "usuario no encontrado")
+
+    redis = getattr(app.state, "redis", None)
+    must_change = False
+    must_complete_profile = False
+    if redis:
+        try:
+            pass_status = await redis.get(_key("must_change_pass", email))
+            must_change = pass_status == "require_new_pass"
+
+            profile_status = await redis.get(_key("must_complete_profile", email))
+            must_complete_profile = profile_status == "true"
+        except Exception:
+            pass
+
+    user_dict = dict(user)
+    user_dict["must_change_password"] = must_change
+    user_dict["must_complete_profile"] = must_complete_profile
+
+    token = create_access_token(
+        {
+            "sub": str(user["id_usuario"]),
+            "role_id": user["id_rol"],
+            "rol": user["rol"],
+            "email": user["email"],
+            "must_change_password": must_change,
+            "must_complete_profile": must_complete_profile,
+        }
+    )
+
+    return {
+        "access_token": token,
+        "token_type": "bearer",
+        "user": user_dict,
+        "must_change_password": must_change,
+        "must_complete_profile": must_complete_profile,
+    }
+
+
 async def login_user(app, email: str, password: str) -> dict:
     email = email.strip().lower()
     redis = getattr(app.state, "redis", None)
@@ -298,101 +354,7 @@ async def login_user(app, email: str, password: str) -> dict:
         except Exception:
             pass
 
-    code = "".join(secrets.choice(string.ascii_uppercase + string.digits) for _ in range(5))
-    if redis:
-        try:
-            await redis.set(_key("mfa", email), f"{user['id_usuario']}:{code}", ex=settings.mfa_ttl_seconds)
-        except Exception:
-            pass
-
-    await send_mfa_email(email, code)
-
-    return {
-        "message": "código MFA enviado",
-        "expires_in": settings.mfa_ttl_seconds,
-    }
-
-
-async def validate_mfa(app, email: str, code: str) -> dict:
-    email = email.strip().lower()
-    redis = getattr(app.state, "redis", None)
-    user_id = None
-
-    if redis:
-        try:
-            value = await redis.get(_key("mfa", email))
-            if not value or not secrets.compare_digest(value.rsplit(":", 1)[1], code.upper()):
-                raise HTTPException(401, "código inválido o expirado")
-            await redis.delete(_key("mfa", email))
-            user_id = int(value.split(":", 1)[0])
-        except HTTPException:
-            raise
-        except Exception as exc:
-            raise HTTPException(401, f"Error validando MFA en caché: {exc}") from exc
-    else:
-        # Fallback sin redis activo en entorno local
-        async with app.state.db.acquire() as conn:
-            user_id = await conn.fetchval("SELECT id_usuario FROM usuarios WHERE email = $1", email)
-        if not user_id:
-            raise HTTPException(401, "usuario no encontrado")
-
-    async with app.state.db.acquire() as conn:
-        user = await conn.fetchrow(
-            """
-            SELECT u.id_usuario, u.email, u.id_rol, r.nombre AS rol
-            FROM usuarios u
-            JOIN roles r ON r.id_rol = u.id_rol
-            WHERE u.id_usuario = $1
-            """,
-            user_id,
-        )
-        await conn.execute(
-            """
-            UPDATE usuarios
-            SET ultimo_login = CURRENT_TIMESTAMP
-            WHERE id_usuario = $1
-            """,
-            user_id,
-        )
-
-    # Validar si el usuario requiere cambio obligatorio de contraseña en su primer login
-    must_change = False
-    must_complete_profile = False
-    if redis:
-        try:
-            pass_status = await redis.get(_key("must_change_pass", email))
-            if pass_status == "require_new_pass":
-                must_change = True
-            
-            # Verificar si necesita completar perfil (clientes registrados durante compra)
-            profile_status = await redis.get(_key("must_complete_profile", email))
-            if profile_status == "true":
-                must_complete_profile = True
-        except Exception:
-            pass
-
-    user_dict = dict(user)
-    user_dict["must_change_password"] = must_change
-    user_dict["must_complete_profile"] = must_complete_profile
-
-    token = create_access_token(
-        {
-            "sub": str(user["id_usuario"]),
-            "role_id": user["id_rol"],
-            "rol": user["rol"],
-            "email": user["email"],
-            "must_change_password": must_change,
-            "must_complete_profile": must_complete_profile,
-        }
-    )
-
-    return {
-        "access_token": token,
-        "token_type": "bearer",
-        "user": user_dict,
-        "must_change_password": must_change,
-        "must_complete_profile": must_complete_profile,
-    }
+    return await _issue_login(app, email, user["id_usuario"])
 
 
 async def change_first_password(app, user_id: int, email: str, new_password: str) -> dict:

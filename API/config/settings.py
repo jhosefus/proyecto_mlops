@@ -37,7 +37,6 @@ class Settings(BaseSettings):
     app_secret_key: str = Field("change-me-in-production", alias="APP_SECRET_KEY")
     jwt_secret: str = Field("super-secret-jwt-key-bolfitness-production-2026", alias="JWT_SECRET")
     jwt_expires_in: str = Field("8h", alias="JWT_EXPIRES_IN")
-    mfa_ttl_seconds: int = Field(600, alias="MFA_TTL_SECONDS")
     access_token_ttl_seconds: int = Field(28800, alias="ACCESS_TOKEN_TTL_SECONDS")
 
     # "development" habilita rutas de introspección (p. ej. /recommendations/model-status).

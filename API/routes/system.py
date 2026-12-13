@@ -18,7 +18,6 @@ from ..models.schemas import (
     ClientUpdatePayload,
     LoginPayload,
     LoteIn,
-    MFAValidatePayload,
     ProductoIn,
     ProductoUpdatePayload,
     ProfileUpdatePayload,
@@ -69,10 +68,6 @@ async def bootstrap_admin(payload: RegisterPayload, request: Request):
 async def login(payload: LoginPayload, request: Request):
     return await auth.login_user(request.app, str(payload.email), payload.password)
 
-
-@router.post("/auth/mfa/validate")
-async def validate_mfa(payload: MFAValidatePayload, request: Request):
-    return await auth.validate_mfa(request.app, str(payload.email), payload.code)
 
 
 @router.post("/auth/change-first-password")

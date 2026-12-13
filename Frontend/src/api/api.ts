@@ -241,7 +241,6 @@ export type ModelRuntimeObservation = {
 
 export const authApi = {
   login: (email: string, password: string) => api.post('/system/auth/login', { email, password }),
-  validateMfa: (email: string, code: string) => api.post('/system/auth/mfa/validate', { email, code }),
   changeFirstPassword: (new_password: string) => api.post('/system/auth/change-first-password', { new_password }),
   register: (data: unknown) => api.post('/system/auth/register', data),
   setupStatus: () => api.get<{ has_users: boolean }>('/system/auth/setup-status'),
@@ -405,7 +404,7 @@ export const recommendationsApi = {
     ),
 }
 
-/** Herramientas del panel /dev/inittest. Sólo existen con APP_ENV=development. */
+/** Herramientas administrativas del panel Modelo ML. */
 export const devModelApi = {
   status: () => api.get<ModelDevStatus>('/recommendations/model-status'),
   runtime: () => api.get<{ eventos: ModelRuntimeObservation[]; retencion: string; actualizado_en: string }>(

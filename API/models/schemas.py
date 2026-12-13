@@ -417,11 +417,6 @@ class LoginPayload(ORMModel):
     password: str
 
 
-class MFAValidatePayload(ORMModel):
-    email: EmailStr
-    code: str = Field(min_length=5, max_length=5)
-
-
 class SalePayload(VentaIn):
     items: list[DetalleVentaIn]
     # Puntos a canjear por descuento: 0, 100, 200 o 300 (10%, 20% o 30%).
