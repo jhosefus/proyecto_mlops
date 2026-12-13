@@ -1,0 +1,13 @@
+services:
+  mlflow:
+    build:
+      context: ./MLOps/mlflow
+    container_name: bolivia_mlflow
+    ports:
+      - "5000:5000"
+    volumes:
+      - mlflow_data:/mlflow-data
+    restart: unless-stopped
+
+volumes:
+  mlflow_data:
