@@ -1,0 +1,45 @@
+name: cont_bf_v1
+
+services:
+  redis:
+    image: redis:7-alpine
+    container_name: bolivia_fitness_redis
+    restart: unless-stopped
+    environment:
+      TZ: America/La_Paz
+    ports:
+      - "9994:6379"
+    command:
+      - "redis-server"
+      - "--requirepass"
+      - "password1234"
+      - "--user"
+      - "default"
+      - "on"
+      - ">password1234"
+      - "~*"
+      - "&*"
+      - "+@all"
+      - "--user"
+      - "fitnes"
+      - "on"
+      - ">password1234"
+      - "~*"
+      - "&*"
+      - "+@all"
+      - "--appendonly"
+      - "yes"
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "-a", "password1234", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+volumes:
+  redis_data:
+
+networks:
+  default:
+    name: bolivia_fitness_network

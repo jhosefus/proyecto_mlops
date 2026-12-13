@@ -1,0 +1,36 @@
+name: cont_bf_v1
+
+services:
+  minio:
+    image: cgr.dev/chainguard/minio:latest
+    container_name: bolivia_fitness_minio
+    restart: unless-stopped
+    environment:
+      # POSIX equivalente a Bolivia (UTC-4, sin horario de verano); la imagen
+      # mínima de MinIO no incluye la base IANA de zonas horarias.
+      TZ: BOT4
+      MINIO_ROOT_USER: fitnes
+      MINIO_ROOT_PASSWORD: password1234
+    ports:
+      - "9995:9000"
+      - "9996:9001"
+    command:
+      - "server"
+      - "/data"
+      - "--console-address"
+      - ":9001"
+    volumes:
+      - minio_data:/data
+    healthcheck:
+      test: ["CMD", "mc", "ready", "local"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+
+volumes:
+  minio_data:
+
+networks:
+  default:
+    name: bolivia_fitness_network

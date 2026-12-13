@@ -1,0 +1,116 @@
+name: cont_bf_v1
+
+services:
+  mainserve:
+    image: postgres:16-alpine
+    container_name: mainserve
+    restart: unless-stopped
+    ports:
+      - "9991:5432"
+    environment:
+      POSTGRES_DB: BoliviaFitness
+      POSTGRES_USER: fitnes
+      POSTGRES_PASSWORD: password1234
+      TZ: America/La_Paz
+    command:
+      - "postgres"
+      - "-c"
+      - "wal_level=logical"
+      - "-c"
+      - "max_wal_senders=10"
+      - "-c"
+      - "max_replication_slots=10"
+      - "-c"
+      - "hot_standby=on"
+      - "-c"
+      - "timezone=America/La_Paz"
+    volumes:
+      - mainserve_data:/var/lib/postgresql/data
+      - ../SQL/tablas_sistema.sql:/docker-entrypoint-initdb.d/01_tablas_sistema.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U fitnes -d BoliviaFitness"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  replicserve:
+    image: postgres:16-alpine
+    container_name: replicserve
+    restart: unless-stopped
+    ports:
+      - "9992:5432"
+    environment:
+      POSTGRES_DB: BoliviaFitness
+      POSTGRES_USER: fitnes
+      POSTGRES_PASSWORD: password1234
+      TZ: America/La_Paz
+    command:
+      - "postgres"
+      - "-c"
+      - "wal_level=logical"
+      - "-c"
+      - "max_wal_senders=10"
+      - "-c"
+      - "max_replication_slots=10"
+      - "-c"
+      - "hot_standby=on"
+      - "-c"
+      - "timezone=America/La_Paz"
+      # La réplica lógica debe aceptar escrituras cuando la app hace failover.
+      # hot_standby sólo aplica a réplicas físicas; aquí ambos nodos son instancias
+      # independientes conectadas mediante publicaciones/suscripciones lógicas.
+      - "-c"
+      - "default_transaction_read_only=off"
+    volumes:
+      - replicserve_data:/var/lib/postgresql/data
+      - ../SQL/tablas_sistema.sql:/docker-entrypoint-initdb.d/01_tablas_sistema.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U fitnes -d BoliviaFitness"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  pgadmin:
+    image: dpage/pgadmin4:latest
+    container_name: bolivia_fitness_pgadmin
+    restart: unless-stopped
+    ports:
+      - "9993:80"
+    environment:
+      TZ: America/La_Paz
+      PGADMIN_DEFAULT_EMAIL: fitnes@bol.com
+      PGADMIN_DEFAULT_PASSWORD: password1234
+      PGADMIN_CONFIG_SERVER_MODE: "False"
+      PGADMIN_SERVER_JSON_FILE: /pgadmin4/servers.json
+    volumes:
+      - ./pgadmin/servers.json:/pgadmin4/servers.json:ro
+      - pgadmin_data:/var/lib/pgadmin
+    depends_on:
+      mainserve:
+        condition: service_healthy
+      replicserve:
+        condition: service_healthy
+
+  pgsync:
+    image: postgres:16-alpine
+    container_name: bolivia_fitness_pgsync
+    restart: unless-stopped
+    environment:
+      TZ: America/La_Paz
+    volumes:
+      - ./scripts/init-replication.sh:/init-replication.sh:ro
+    entrypoint: ["/bin/sh", "/init-replication.sh"]
+    depends_on:
+      mainserve:
+        condition: service_healthy
+      replicserve:
+        condition: service_healthy
+
+volumes:
+  mainserve_data:
+  replicserve_data:
+  pgadmin_data:
+
+networks:
+  default:
+    name: bolivia_fitness_network

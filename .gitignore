@@ -1,0 +1,18 @@
+AGENTS.md
+
+API/controllers/modeloML/artifacts/
+API/controllers/modeloML/processed/
+ML/processed/
+
+# Archivos y carpetas de pruebas (Backend y Frontend)
+tests/
+API/tests/
+test_*.py
+*_test.py
+conftest.py
+.pytest_cache/
+requirements-dev.txt
+*.test.ts
+*.test.tsx
+*.spec.ts
+*.spec.tsx

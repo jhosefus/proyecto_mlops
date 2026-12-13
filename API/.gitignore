@@ -1,0 +1,46 @@
+# Entorno virtual
+.venv/
+venv/
+env/
+
+# Variables de entorno
+.env
+.env.*
+!.env.example
+
+# Python cache
+__pycache__/
+*.py[cod]
+*$py.class
+
+# Archivos de pruebas y cobertura
+tests/
+test_*.py
+*_test.py
+conftest.py
+.pytest_cache/
+.coverage
+.coverage.*
+htmlcov/
+
+# Archivos de IDE / editor
+.vscode/
+.idea/
+
+# Logs
+*.log
+
+# Bases de datos locales
+*.sqlite3
+*.db
+
+# Archivos de distribución
+build/
+dist/
+*.egg-info/
+
+# Archivos temporales
+*.tmp
+*.temp
+
+/initmodel/uploads/

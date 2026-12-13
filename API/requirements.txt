@@ -1,0 +1,17 @@
+fastapi[standard]
+uvicorn
+python-dotenv
+asyncpg
+redis
+pydantic
+bcrypt
+minio
+Pillow
+httpx
+pydantic-settings
+email-validator
+python-multipart
+pyjwt>=2.8.0
+# Predicción y entrenamiento CART en proceso
+scikit-learn>=1.6
+pandas>=2.2

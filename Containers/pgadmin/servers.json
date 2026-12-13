@@ -1,0 +1,22 @@
+{
+  "Servers": {
+    "1": {
+      "Name": "Main Server (mainserve)",
+      "Group": "BoliviaFitness Clusters",
+      "Port": 5432,
+      "Username": "fitnes",
+      "Host": "mainserve",
+      "SSLMode": "prefer",
+      "MaintenanceDB": "BoliviaFitness"
+    },
+    "2": {
+      "Name": "Replica Server (replicserve)",
+      "Group": "BoliviaFitness Clusters",
+      "Port": 5432,
+      "Username": "fitnes",
+      "Host": "replicserve",
+      "SSLMode": "prefer",
+      "MaintenanceDB": "BoliviaFitness"
+    }
+  }
+}
