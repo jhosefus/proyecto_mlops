@@ -12,17 +12,10 @@
 4. [Estructura del Repositorio y Módulos](#4-estructura-del-repositorio-y-módulos)
 5. [Infraestructura Docker y Alta Disponibilidad (HA)](#5-infraestructura-docker-y-alta-disponibilidad-ha)
 6. [Modelo de Base de Datos Relacional (PostgreSQL 16)](#6-modelo-de-base-de-datos-relacional-postgresql-16)
-7. [Seguridad, Autenticación MFA y Control de Acceso (RBAC)](#7-seguridad-autenticación-mfa-y-control-de-acceso-rbac)
-8. [Módulos Funcionales y Reglas de Negocio](#8-módulos-funcionales-y-reglas-de-negocio)
-9. [Motor de Inteligencia Artificial — Modelo CART y Seguridad Clínica](#9-motor-de-inteligencia-artificial--modelo-cart-y-seguridad-clínica)
-10. [Arquitectura de Caché y Estructuras en Redis](#10-arquitectura-de-caché-y-estructuras-en-redis)
-11. [Almacenamiento de Objetos en MinIO (S3)](#11-almacenamiento-de-objetos-en-minio-s3)
-12. [Notificaciones en Tiempo Real (WebSocket EventHub)](#12-notificaciones-en-tiempo-real-websocket-eventhub)
-13. [Catálogo Completo de Endpoints de la API](#13-catálogo-completo-de-endpoints-de-la-api)
-14. [Arquitectura del Frontend (React 19 + TypeScript)](#14-arquitectura-del-frontend-react-19--typescript)
-15. [Instalación, Despliegue y Verificación](#15-instalación-despliegue-y-verificación)
-16. [Guía de Defensa del Proyecto (Preguntas Clave)](#16-guía-de-defensa-del-proyecto-preguntas-clave)
-
+7. [Módulos Funcionales y Reglas de Negocio](#7-módulos-funcionales-y-reglas-de-negocio)
+8. [Motor de Inteligencia Artificial — Modelo CART](#8-motor-de-inteligencia-artificial--modelo-cart-y-seguridad-clínica)
+9. [Catálogo Completo de Endpoints de la API](#9-catálogo-completo-de-endpoints-de-la-api)
+10. [Arquitectura del Frontend (React 19 + TypeScript)](#10-arquitectura-del-frontend-react-19--typescript)
 ---
 
 ## 1. Resumen Ejecutivo y Métricas Globales
@@ -433,7 +426,7 @@ stateDiagram-v2
 
 ---
 
-## 8. Motor de Inteligencia Artificial — Modelo CART y Seguridad Clínica
+## 8. Motor de Inteligencia Artificial — Modelo CART
 
 El motor de recomendaciones (`API/controllers/modeloML/`) combina un **clasificador de Árbol de Decisión CART** (`sklearn.tree.DecisionTreeClassifier`) con una **arquitectura de 4 niveles** donde la seguridad clínica y dietética es determinística e inviolable.
 
