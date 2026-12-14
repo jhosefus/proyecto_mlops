@@ -361,96 +361,9 @@ Los otros 13 índices cubren `usuarios(email)`, `productos(codigo_sku, id_catego
 
 ---
 
-## 7. Seguridad, Autenticación MFA y Control de Acceso (RBAC)
+## 7. Módulos Funcionales y Reglas de Negocio
 
-El sistema implementa una autenticación robusta de **dos factores (MFA por correo electrónico)** combinada con protección contra fuerza bruta, cambio obligatorio de contraseñas temporales y autorización basada en roles (RBAC).
-
-### Flujo de Autenticación, MFA y Onboarding
-
-```mermaid
-sequenceDiagram
-    actor User as Usuario
-    participant FE as Frontend SPA
-    participant API as FastAPI (auth.py)
-    participant Redis as Redis 7
-    participant DB as PostgreSQL
-    participant Brevo as Brevo SMTP API
-
-    User->>FE: Ingresa email + contraseña
-    FE->>API: POST /system/auth/login
-    API->>Redis: EXISTS auth:lock:{email}
-    alt Cuenta bloqueada (5 fallos previos)
-        API-->>FE: HTTP 429 (Espere 15 minutos)
-    else Cuenta activa
-        API->>DB: SELECT usuario + password_hash
-        API->>API: verify_password() (bcrypt)
-        alt Credenciales inválidas
-            API->>Redis: INCR auth:attempts:{email} (TTL 900s)
-            Note right of Redis: Si attempts >= 5 → SET auth:lock:{email} (900s)
-            API-->>FE: HTTP 401 Credenciales inválidas
-        else Credenciales válidas
-            API->>Redis: DEL auth:attempts:{email}
-            API->>API: Genera código MFA (5 chars A-Z0-9 con secrets)
-            API->>Redis: SET auth:mfa:{email} "{id}:{code}" EX 600
-            API->>Brevo: POST /v3/smtp/email (código MFA)
-            API-->>FE: 200 OK (expires_in: 600)
-        end
-    end
-
-    User->>FE: Ingresa código MFA de 5 caracteres
-    FE->>API: POST /system/auth/mfa/validate
-    API->>Redis: GET auth:mfa:{email}
-    API->>API: secrets.compare_digest()
-    API->>Redis: DEL auth:mfa:{email} (uso único)
-    API->>DB: UPDATE usuarios SET ultimo_login = NOW()
-    API->>Redis: Consulta must_change_pass y must_complete_profile
-    API->>API: Firma JWT HS256 (exp = 8h)
-    API-->>FE: 200 OK { access_token, user, must_change_password, must_complete_profile }
-
-    opt Primer inicio de sesión (onboarding)
-        FE->>User: Muestra ForcePasswordModal
-        User->>FE: Define contraseña fuerte (≥8 chars, Mayús, Minús, Núm, Símbolo)
-        FE->>API: POST /system/auth/change-first-password
-        API->>Redis: Verifica que != temp_pass y limpia flags
-        API->>DB: UPDATE usuarios SET password_hash = bcrypt(new)
-    end
-```
-
-### Parámetros de Seguridad Implementados (`API/config/security.py` y `API/controllers/auth.py`)
-
-| Mecanismo | Configuración / Regla |
-| :--- | :--- |
-| **Hashing de contraseñas** | `bcrypt` con sal aleatoria (`bcrypt.gensalt()`) y truncado UTF-8 seguro a 72 bytes |
-| **Contraseña temporal** | 12 caracteres criptográficamente seguros (`secrets.choice`), mínimo 1 mayúscula, 1 minúscula, 1 dígito y 1 símbolo (`@#$%&*!?`) |
-| **Política de complejidad** | Mínimo 8 caracteres, al menos 1 mayúscula, 1 minúscula, 1 número y 1 carácter especial (`@#$%&*!?_.-`) |
-| **Bloqueo por fuerza bruta** | 5 intentos fallidos consecutivos en una ventana de 15 min → bloqueo automático de 15 min (`HTTP 429`) |
-| **MFA (2FA)** | Código de 5 caracteres (`A-Z`, `0-9`), vigencia de 10 minutos (`600 s`), uso único, comparación en tiempo constante (`secrets.compare_digest`) |
-| **Token de sesión** | JWT firmado con `HS256`, vigencia configurable (`JWT_EXPIRES_IN=8h` / `28800 s`), enviado en `Authorization: Bearer <token>` |
-| **Protección de auto-registro** | `POST /system/auth/register` rechaza cualquier rol distinto a `4` (cliente) con `HTTP 403`. El primer administrador se crea mediante `POST /system/auth/bootstrap-admin` solo cuando no existen usuarios |
-
-### Matriz de Control de Acceso por Roles (RBAC)
-
-| Capacidad / Módulo | `1` Administrador | `2` Cajas | `3` Inventario | `4` Cliente |
-| :--- | :---: | :---: | :---: | :---: |
-| **Dashboard KPIs y Gráficos** (`/dashboard`) | ✅ | ✅ | ✅ | ❌ |
-| **Reportes Mensuales PDF** (`/admin/reportes/*`) | ✅ | ❌ | ❌ | ❌ |
-| **Gestión de Usuarios y Empleados** (`/usuarios`, `/empleados`) | ✅ | ❌ | ❌ | ❌ |
-| **Gestión de Clientes y Perfil Clínico** (`/clientes`) | ✅ | ✅ | ❌ | Propio (`/me`) |
-| **Catálogo de Productos y Categorías** (`/productos`) | ✅ (CRUD) | ✅ (CRUD) | ✅ (CRUD) | Solo lectura |
-| **Alta de Lotes y Alertas de Stock** (`/inventory/lots`, `/alerts/*`) | ✅ | Solo consulta | ✅ | ❌ |
-| **Registrar Ventas y Validar Comprobantes** (`/ventas`) | ✅ | ✅ | ❌ | ❌ |
-| **Editar Ventas Existentes** (`PUT /system/sales/{id}`) | ✅ | ❌ | ❌ | ❌ |
-| **Ver Todas las Ventas / Mis Ventas** | Todas | Propias | ❌ | Mis Compras |
-| **Gestión de Reservas (Aprobar / Retirar)** (`/reservas`) | ✅ | ✅ | ❌ | Crear / Ver propias |
-| **Recomendaciones CART Personalizadas** (`/fidelidad`) | Cualquier cliente | ❌ | ❌ | Propias (`/for-me`) |
-| **Feedback de Recomendaciones** (`POST /recommendations/feedback`) | ❌ | ❌ | ❌ | ✅ |
-| **Panel ML Dev / Fine-Tuning** (`/dev/inittest`, solo `APP_ENV=development`) | ✅ | ❌ | ❌ | ❌ |
-
----
-
-## 8. Módulos Funcionales y Reglas de Negocio
-
-### 8.1 Inventario por Lotes (FEFO) y Concepto de "Stock Vendible"
+### 7.1 Inventario por Lotes (FEFO) y Concepto de "Stock Vendible"
 
 Una decisión crítica de ingeniería en Bolivia-Fitness es que **`productos.stock_total` nunca se usa como única verdad para vender o recomendar**, ya que un producto puede tener unidades físicas en lotes ya vencidos.
 
@@ -465,7 +378,7 @@ Una decisión crítica de ingeniería en Bolivia-Fitness es que **`productos.sto
   - Umbral de vencimiento próximo: `EXPIRY_WARNING_DAYS = 30` días.
   - Severidad `critica`: si `stock_actual == 0` o faltan `<= 7` días para vencer; en otro caso `advertencia`.
 
-### 8.2 Motor de Ventas y Comprobantes Verificables (`API/controllers/sales.py`)
+### 7.2 Motor de Ventas y Comprobantes Verificables (`API/controllers/sales.py`)
 
 El sistema soporta **4 flujos de venta** completamente transaccionales (`run_in_transaction`):
 
@@ -479,7 +392,7 @@ El sistema soporta **4 flujos de venta** completamente transaccionales (`run_in_
 3. **Venta directa / cliente casual (`POST /system/sales/direct`)**: no crea cuenta ni otorga puntos; permite enviar factura virtual si se proporciona correo.
 4. **Edición transaccional de venta por Admin (`PUT /system/sales/{id}`)**: dentro de una sola transacción revierte stock de las líneas previas (registrando `ENTRADA` en `movimientos_inventario`), revierte puntos ganados/canjeados en `clientes` y `historial_puntos`, valida y aplica la nueva versión y regenera el comprobante.
 
-### 8.3 Programa de Fidelización (`API/controllers/loyalty.py`)
+### 7.3 Programa de Fidelización (`API/controllers/loyalty.py`)
 
 Centralizado en un módulo puro sin dependencia de BD (fuente única de verdad):
 
@@ -491,7 +404,7 @@ Centralizado en un módulo puro sin dependencia de BD (fuente única de verdad):
 | **Orden de operación en venta** | Primero se descuenta el canje del saldo actual, luego se acreditan los puntos ganados de la nueva compra (respetando el tope de 1000) |
 | **Trazabilidad** | Cada ganancia (`GANADO`) y canje (`CANJEADO` en negativo) queda registrada en `historial_puntos` vinculada a `id_venta` |
 
-### 8.4 Ciclo de Vida de Reservas por Carrito (`API/controllers/reservas.py`)
+### 7.4 Ciclo de Vida de Reservas por Carrito (`API/controllers/reservas.py`)
 
 Permite al cliente reservar un carrito completo bajo un único código `RSV-XXXXXX` sin descontar stock definitivo hasta el retiro físico en tienda, pero **comprometiendo virtualmente el inventario** mediante `pg_advisory_xact_lock(product_id)` para evitar sobreventa concurrente.
 
@@ -512,7 +425,7 @@ stateDiagram-v2
 - **Reglas de control**: máximo `1` reserva activa por cliente (`MAX_ACTIVE_PER_CLIENT = 1`) y máximo `10` unidades totales por reserva (`MAX_UNITS_PER_RESERVATION = 10`).
 - **Entrega parcial en retiro**: al retirar (`POST /reservas/retirada`), el empleado puede ajustar cantidades hacia abajo, elegir método de pago, registrar efectivo recibido y cambio; la venta FEFO, el descuento de stock, la acreditación de puntos y el cambio de estado a `retirada` ocurren en una **única transacción atómica**.
 
-### 8.5 Dashboard Analítico y Reportes Mensuales (`API/controllers/dashboard.py`)
+### 7.5 Dashboard Analítico y Reportes Mensuales (`API/controllers/dashboard.py`)
 
 - **`GET /system/dashboard`**: ejecuta **9 consultas SQL independientes en paralelo** (`asyncio.gather`) reduciendo la latencia de ~9 round-trips a 1 lote concurrente: productos más vendidos (30d), empleados destacados (30d), clientes fieles (30d), rentabilidad y margen de reabastecimiento (90d), alertas de inventario, ventas del mes, valor de inventario (costo vs. venta), productos por categoría y reservas pendientes. Genera además **sugerencias accionables** (`critico`, `bajo`, `vencimiento`, `margen`, `cliente`).
 - **`GET /system/dashboard/charts`**: ejecuta **8 consultas en paralelo** para gráficos de tendencias (7d y 30d), top 5 productos, métodos de pago, stock vendible por categoría, ingresos por categoría, reservas por estado y top 5 empleados.
@@ -520,7 +433,7 @@ stateDiagram-v2
 
 ---
 
-## 9. Motor de Inteligencia Artificial — Modelo CART y Seguridad Clínica
+## 8. Motor de Inteligencia Artificial — Modelo CART y Seguridad Clínica
 
 El motor de recomendaciones (`API/controllers/modeloML/`) combina un **clasificador de Árbol de Decisión CART** (`sklearn.tree.DecisionTreeClassifier`) con una **arquitectura de 4 niveles** donde la seguridad clínica y dietética es determinística e inviolable.
 
@@ -644,58 +557,7 @@ xychart-beta
 
 ---
 
-## 10. Arquitectura de Caché y Estructuras en Redis
-
-Redis 7 opera con persistencia AOF (`--appendonly yes`) y limpieza no bloqueante mediante `SCAN` (`invalidate_pattern` en `API/config/cache.py`, nunca `KEYS`, degradando con gracia sin provocar errores 500).
-
-| Patrón de Clave Redis | Tipo | TTL | Uso y Evento de Invalidación |
-| :--- | :--- | :---: | :--- |
-| `auth:attempts:{email}` | String (Int) | `900 s` (15m) | Contador de contraseñas fallidas; se borra al autenticar |
-| `auth:lock:{email}` | String | `900 s` (15m) | Bloqueo temporal tras 5 intentos fallidos (`HTTP 429`) |
-| `auth:mfa:{email}` | String | `600 s` (10m) | Par `{id_usuario}:{codigo_5_chars}`; se elimina al primer uso |
-| `auth:temp_pass:{email}` | String | Persistente | Contraseña temporal para impedir reusarla en el primer cambio |
-| `auth:must_change_pass:{email}` | String | Persistente | Flag `require_new_pass` que activa `ForcePasswordModal` |
-| `auth:must_complete_profile:{email}` | String | Persistente | Flag `true` para clientes creados durante una compra en caja |
-| `ml:recommendations:client:{id}:{limit}` | String (JSON) | `900 s` (15m) | Caché de recomendaciones CART; se invalida al editar cliente, mover lotes, vender, reservar o llamar a `/recommendations/retrain` |
-| `ml:recommendations:top:{limit}` | String (JSON) | `900 s` (15m) | Top productos por demanda y rating con stock vendible |
-| `ml:product:counts` | String (JSON) | `3600 s` (1h) | Conteo de unidades vendibles por categoría técnica `H1..H4` |
-| `ml:runtime:observations` | List (JSON) | `86400 s` (24h) | Últimas 200 inferencias CART anonimizadas con HMAC-SHA256 |
-| `ml:recommendations:feedback` | Hash (JSON) | Persistente | Muestras positivas (máx. 500) para enriquecer reentrenamiento |
-| `ml:recommendations:dismissals` | Set | Persistente | Productos descartados por cada cliente (HMAC `client:product`) |
-| `ml:finetuning:knowledge` | List (String) | Persistente | Cola de conocimiento y actualizaciones de catálogo para fine-tuning |
-
----
-
-## 11. Almacenamiento de Objetos en MinIO (S3)
-
-Gestionado por [`API/config/storage.py`](API/config/storage.py) sobre el bucket `usuarios` (creado automáticamente en el `lifespan`):
-
-- **Optimización automática de imágenes**: todas las imágenes subidas (`PNG`, `JPG`, `JPEG`, `WEBP`) se decodifican con **Pillow**, se convierten a espacio `RGB` y se recomprimen a **WebP (`optimize=True, quality=82`)** antes de almacenarse.
-- **Taxonomía determinista de rutas (slugified ASCII)**:
-  - Empleados: `images/employee/{nombre}_{rol}_{DD-MM-YYYY}_{archivo}.webp`
-  - Clientes: `images/clients/{nombre}_{rol}_{DD-MM-YYYY}_{archivo}.webp`
-  - Productos: `images/productos/{tipo}/{nombre}_{DD-MM-YYYY}_{archivo}.webp`
-  - Documentos / Fine-tuning / Backups (formato original): `documents/{owner_type}/...`, `aditional/finetuning/...`, `PG_backup/{mes}_bk/...`
-- **Entrega por streaming**: `GET /system/storage/{object_name:path}` entrega los objetos mediante `StreamingResponse` en bloques de **32 KB**, evitando cargar archivos grandes completos en memoria RAM.
-
----
-
-## 12. Notificaciones en Tiempo Real (WebSocket EventHub)
-
-Implementado en [`API/config/events.py`](API/config/events.py), [`API/routes/ws.py`](API/routes/ws.py) y [`Frontend/src/modules/notifications/useNotifications.ts`](Frontend/src/modules/notifications/useNotifications.ts):
-
-- **Autenticación segura en WebSocket**: el navegador no admite cabeceras `Authorization` en el handshake WS, por lo que el JWT viaja en `?token=<JWT>` y se valida con `decode_access_token()` (cierre `1008 Policy Violation` si es inválido o expirado).
-- **Enrutamiento selectivo en memoria**: `EventHub` indexa cada socket por `id_usuario` y `role_id` permitiendo empujar eventos a:
-  - Roles específicos (`send_to_roles((1, 2), ...)` cuando entra una nueva reserva).
-  - Un cliente específico (`send_to_client(client_id, ...)` al aprobar, retirar o vencer su reserva).
-- **Resiliencia en el cliente**:
-  1. Reconciliación inicial mediante `GET /system/notifications` al montar la sesión (evita perder avisos previos a la conexión WS) con deduplicación por `(titulo, mensaje)` y tope de 40 avisos.
-  2. Heartbeat periódico (`ping` cada **25 s**).
-  3. Reconexión automática con **backoff exponencial acotado** (`1s → 2s → 4s → 8s → máx. 15s`).
-
----
-
-## 13. Catálogo Completo de Endpoints de la API
+## 9. Catálogo Completo de Endpoints de la API
 
 La API expone **86 endpoints** (`1` salud, `60` en `/system`, `8` en `/reservas`, `16` en `/recommendations` y `1` WebSocket en `/ws/notifications`):
 
@@ -714,7 +576,6 @@ La API expone **86 endpoints** (`1` salud, `60` en `/system`, `8` en `/reservas`
 | `POST` | `/system/auth/bootstrap-admin` | Público (1ª vez) | Crea el primer administrador del sistema |
 | `POST` | `/system/auth/register` | Público | Auto-registro (restringido estrictamente a rol `4` cliente) |
 | `POST` | `/system/auth/login` | Público | Paso 1: valida contraseña, controla bloqueo y envía código MFA |
-| `POST` | `/system/auth/mfa/validate` | Público | Paso 2: valida código MFA (5 chars) y emite JWT Bearer |
 | `POST` | `/system/auth/change-first-password` | `1, 2, 3, 4` | Cambio obligatorio de contraseña temporal en primer login |
 | `POST` | `/system/auth/complete-profile` | `4` | Completa dirección y perfil clínico/ML en primer login |
 | `GET` | `/system/me` | `1, 2, 3, 4` | Obtiene ficha completa del usuario autenticado |
@@ -805,7 +666,7 @@ La API expone **86 endpoints** (`1` salud, `60` en `/system`, `8` en `/reservas`
 
 ---
 
-## 14. Arquitectura del Frontend (React 19 + TypeScript)
+## 10. Arquitectura del Frontend (React 19 + TypeScript)
 
 El Frontend (`Frontend/src/`) está organizado por **módulos de dominio** sobre un enrutador SPA ligero basado en `window.history.pushState` + evento `app:navigate` (`modules/navigation.ts`), con protección de rutas por rol en `App.tsx`:
 
@@ -821,60 +682,3 @@ El Frontend (`Frontend/src/`) está organizado por **módulos de dominio** sobre
 | **Comunes y Layout** | `layout/AppLayout.tsx`, `profile/ProfileModal.tsx`, `common/Modal.tsx`, `Pagination.tsx`, `PhotoPicker.tsx`, `QuantityStepper.tsx`, `QueuedImage.tsx` | Shell responsivo con navegación por rol, autogestión de perfil y componentes reutilizables |
 
 ---
-
-## 15. Instalación, Despliegue y Verificación
-
-### 1. Levantar Infraestructura (Docker Compose)
-
-Desde la raíz del repositorio (`Bolivia-Fitness/`):
-
-```bash
-docker-compose -p cont_bf_v1 -f Containers/postgre.yml -f Containers/redis.yml -f Containers/minio.yml up -d
-```
-
-*(PostgreSQL aplica automáticamente `SQL/tablas_sistema.sql` al iniciar un volumen limpio. Opcionalmente, carga datos de prueba con `psql -h localhost -p 9991 -U fitnes -d BoliviaFitness -f SQL/datos_prueba.sql`.)*
-
-### 2. Configurar y Ejecutar el Backend (FastAPI)
-
-```bash
-# 1. Crear entorno virtual e instalar dependencias
-python -m venv API/venv
-source API/venv/bin/activate          # En Windows: API\venv\Scripts\activate
-pip install -r API/requirements.txt
-
-# 2. Configurar variables de entorno
-cp API/.env.example API/.env
-# Editar API/.env (para habilitar /dev/inittest establecer APP_ENV=development)
-
-# 3. Generar dataset sintético (si no existe) y entrenar modelo CART (desde la raíz del repo)
-python API/initmodel/generar_dataset.py --nuevas 10000
-python API/controllers/modeloML/train_cart.py --dataset API/initmodel/dataset.csv
-
-# 4. Iniciar la API (ejecutar desde la carpeta API/)
-cd API
-uvicorn app:app --reload --host 0.0.0.0 --port 8000
-```
-
-### 3. Configurar y Ejecutar el Frontend (Vite + React)
-
-```bash
-cd Frontend
-npm install
-npm run dev                           # Servidor de desarrollo en http://localhost:5173
-```
-
-### 4. Comandos de Verificación y Calidad
-
-```bash
-# Verificación Frontend (linting oxlint + chequeo de tipos tsc -b + build de producción)
-cd Frontend && npm run lint && npm run build
-
-# Smoke check de la API
-curl http://localhost:8000/health
-
-# Refrescar caché de recomendaciones y conteos tras reentrenar (requiere token admin)
-curl -X POST http://localhost:8000/recommendations/retrain -H "Authorization: Bearer <TOKEN>"
-
-docker stop mainserve     # El backend conmuta a replicserve (:9992) en <= 4s sin caer
-docker start mainserve    # Switchback automático a mainserve (:9991) + sync bidireccional
-```
