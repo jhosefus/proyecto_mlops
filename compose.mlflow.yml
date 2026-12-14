@@ -2,12 +2,107 @@ services:
   mlflow:
     build:
       context: ./MLOps/mlflow
+    image: bolivia-mlflow:v1
     container_name: bolivia_mlflow
+    command:
+      - mlflow
+      - server
+      - --host
+      - 0.0.0.0
+      - --port
+      - "5000"
+      - --backend-store-uri
+      - sqlite:////mlflow-data/mlflow.db
+      - --serve-artifacts
+      - --artifacts-destination
+      - /mlflow-data/artifacts
     ports:
       - "5000:5000"
     volumes:
       - mlflow_data:/mlflow-data
+    networks:
+      - mlops_network
+    restart: unless-stopped
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - "import urllib.request; urllib.request.urlopen('http://localhost:5000/health', timeout=5)"
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 20s
+
+  training:
+    build:
+      context: .
+      dockerfile: MLOps/training/Dockerfile
+    image: bolivia-cart-training:v1
+    environment:
+      MLFLOW_TRACKING_URI: http://mlflow:5000
+    depends_on:
+      mlflow:
+        condition: service_healthy
+    networks:
+      - mlops_network
+    profiles:
+      - training
+
+  registry:
+    build:
+      context: .
+      dockerfile: MLOps/training/Dockerfile
+
+    image: bolivia-cart-training:v1
+
+    command:
+      - python
+      - -m
+      - MLOps.registry.register_model
+
+    environment:
+      MLFLOW_TRACKING_URI: http://mlflow:5000
+
+    depends_on:
+      mlflow:
+        condition: service_healthy
+
+    networks:
+      - mlops_network
+
+    profiles:
+      - registry
+
+  inference:
+    build:
+      context: .
+      dockerfile: MLOps/inference/Dockerfile
+
+    image: bolivia-cart-inference:v1
+
+    container_name: bolivia_cart_inference
+
+    ports:
+      - "8001:8000"
+
+    environment:
+      MLFLOW_TRACKING_URI: http://mlflow:5000
+      MODEL_NAME: BoliviaFitness_CART
+      MODEL_ALIAS: champion
+
+    depends_on:
+      mlflow:
+        condition: service_healthy
+
+    networks:
+      - mlops_network
+
     restart: unless-stopped
 
 volumes:
   mlflow_data:
+
+networks:
+  mlops_network:
+    name: bolivia_mlops_network

@@ -41,17 +41,18 @@ export default function App() {
 function RouteView({ path }: { path: string }) {
   const { user } = useAuth();
 
+  useEffect(() => {
+    if (!user && path !== "/login") {
+      navigate("/login");
+    } else if (user && path === "/") {
+      navigate("/dashboard");
+    }
+  }, [path, user]);
+
   // Sin sesión: las rutas públicas muestran login y las privadas redirigen al login.
   if (!user) {
-    if (path === "/login" || path === "/") {
-      if (path !== "/login") {
-        navigate("/login");
-        return null;
-      }
-    } else {
-      navigate("/login");
-      return null;
-    }
+    if (path === "/" || path === "/login") return <LoginPage />;
+    return null;
   }
 
   // Rutas de autenticacion

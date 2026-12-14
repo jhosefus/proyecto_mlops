@@ -14,18 +14,13 @@ services:
   frontend:
     build:
       context: ./Frontend
-
     image: bolivia-fitness-frontend:v1
-
     ports:
       - "8080:80"
-
     depends_on:
       - backend
-
     networks:
       - bolivia_network
-
     restart: unless-stopped
 
 networks:
