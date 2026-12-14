@@ -20,6 +20,7 @@ from ...config.cache import (
 )
 from ...config.db import fetch_all, fetch_row
 from . import cart, rules, stock
+from .remote_inference import predict_remote
 from . import train_cart  # nuevo: para _post_train_cache_update
 from ...config.settings import settings
 from .labels import label_name, LABEL_ORDER  # agregado: LABEL_ORDER
@@ -105,7 +106,32 @@ async def recommendations_for_client(app, client_id: int, limit: int = 8):
 
     # Niveles 1 y 2: filtros determinísticos de seguridad clínica y dietética.
     inference_started = time.perf_counter()
-    predicted, meta = cart.predict_category(profile)
+    # predicted, meta = cart.predict_category(profile)
+    try:
+
+        remote_result = await predict_remote(
+            profile
+        )
+
+        predicted = remote_result["prediction"]
+
+        meta = {
+            "version": remote_result["model_version"],
+            "run_id": remote_result["run_id"],
+            "pod": remote_result["pod"],
+            "source": "kubernetes"
+        }
+
+    except Exception as exc:
+
+        print(
+            f"[ML WARN] Inferencia remota no disponible: {exc}"
+        )
+
+        predicted = None
+
+        meta = None
+
     resolution = rules.resolve_category(predicted, profile)
     restriction_report = resolution["restrictions"]
 

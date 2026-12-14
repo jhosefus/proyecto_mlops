@@ -100,6 +100,29 @@ services:
 
     restart: unless-stopped
 
+  monitoring:
+    build:
+      context: .
+      dockerfile: MLOps/monitoring/Dockerfile
+
+    image: bolivia-monitoring:v1
+
+    environment:
+      MLFLOW_TRACKING_URI: http://mlflow:5000
+
+    volumes:
+      - ./Evidencias:/app/Evidencias
+
+    depends_on:
+      mlflow:
+        condition: service_healthy
+
+    networks:
+      - mlops_network
+
+    profiles:
+      - monitoring
+      
 volumes:
   mlflow_data:
 
